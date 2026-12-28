@@ -169,60 +169,80 @@ static validity_t ReadValidityEntry(const validity_t *source, idx_t source_idx, 
 }
 
 void ValidityMask::SliceInPlace(const ValidityMask &other, idx_t target_offset, idx_t source_offset, idx_t count) {
-	if (CannotHaveNull() && other.CannotHaveNull()) {
-		// Both validity masks are uninitialized, nothing to do
+	// Nothing to copy if the range is empty or both masks are all-valid.
+	if ((CannotHaveNull() && other.CannotHaveNull()) || count == 0) {
 		return;
 	}
-	if (count == 0) {
-		return;
-	}
+
 	D_ASSERT(target_offset + count <= capacity);
 	D_ASSERT(other.CannotHaveNull() || source_offset + count <= other.capacity);
+
 	EnsureWritable();
-	auto target_validity = GetData();
-	auto source_validity = other.GetData();
+	validity_t *target_validity = GetData();
+	const validity_t *source_validity = other.GetData();
 	if (target_validity == source_validity && target_offset == source_offset) {
 		// slicing a buffer onto itself
 		return;
 	}
+
 	D_ASSERT(!source_validity || target_validity != source_validity || target_offset + count <= source_offset ||
 	         source_offset + count <= target_offset);
-	if (IsAligned(source_offset) && IsAligned(target_offset)) {
-		const idx_t ragged = count % BITS_PER_VALUE;
-		const idx_t entire_units = count / BITS_PER_VALUE;
-		auto source_offset_entries = EntryCount(source_offset);
-		auto target_offset_entries = EntryCount(target_offset);
-		if (!source_validity) {
-			// if source has no validity mask - set all bytes to 1
-			memset(target_validity + target_offset_entries, 0xFF, sizeof(validity_t) * entire_units);
-		} else {
-			memcpy(target_validity + target_offset_entries, source_validity + source_offset_entries,
-			       sizeof(validity_t) * entire_units);
-		}
-		if (ragged) {
-			auto src_entry =
-			    source_validity ? source_validity[source_offset_entries + entire_units] : ValidityBuffer::MAX_ENTRY;
-			src_entry &= (ValidityBuffer::MAX_ENTRY >> (BITS_PER_VALUE - ragged));
 
-			target_validity += target_offset_entries + entire_units;
-			auto tgt_entry = *target_validity;
-			tgt_entry &= (ValidityBuffer::MAX_ENTRY << ragged);
+	// The numbers show the copy order within the target mask.
+	// [preserved | head] [word 0] ... [word N-1] [tail | preserved]
+	//              (1)   <-------- (3) -------->  (2)
+	//
+	// (1) Copy the head to align the target.
+	// (2) Copy the tail while preserving the remaining bits.
+	// (3) Copy the whole words or fill them with ones if the source has no mask.
+	//
+	// Handling the tail before the whole words allows a tail call to memcpy.
+	const idx_t target_shift = target_offset % BITS_PER_VALUE;
+	if (target_shift) {
+		const idx_t head = MinValue<idx_t>(count, BITS_PER_VALUE - target_shift);
+		const validity_t mask = (ValidityBuffer::MAX_ENTRY >> (BITS_PER_VALUE - head)) << target_shift;
+		const validity_t entry =
+		    source_validity ? ReadValidityEntry(source_validity, source_offset, head) : ValidityBuffer::MAX_ENTRY;
 
-			*target_validity = tgt_entry | src_entry;
+		validity_t &target = target_validity[target_offset / BITS_PER_VALUE];
+		target = (target & ~mask) | ((entry << target_shift) & mask);
+		if (head == count) {
+			return;
 		}
-		return;
+
+		target_offset += head;
+		source_offset += head;
+		count -= head;
 	}
-	// shift the source into the target one target entry at a time, only the first and last entries can be partial
-	for (idx_t copied = 0; copied < count;) {
-		const idx_t target_idx = target_offset + copied;
-		const idx_t shift = target_idx % BITS_PER_VALUE;
-		const idx_t rows = MinValue<idx_t>(count - copied, BITS_PER_VALUE - shift);
-		const validity_t row_mask = ValidityBuffer::MAX_ENTRY >> (BITS_PER_VALUE - rows);
-		const validity_t entry = source_validity ? ReadValidityEntry(source_validity, source_offset + copied, rows)
-		                                         : ValidityBuffer::MAX_ENTRY;
-		auto &target_entry = target_validity[target_idx / BITS_PER_VALUE];
-		target_entry = (target_entry & ~(row_mask << shift)) | ((entry & row_mask) << shift);
-		copied += rows;
+
+	D_ASSERT(IsAligned(target_offset));
+	validity_t *dst = target_validity + target_offset / BITS_PER_VALUE;
+	const idx_t words = count / BITS_PER_VALUE;
+	const idx_t tail = count % BITS_PER_VALUE;
+
+	if (tail) {
+		const validity_t mask = ValidityBuffer::MAX_ENTRY >> (BITS_PER_VALUE - tail);
+		const idx_t source_idx = source_offset + words * BITS_PER_VALUE;
+		const validity_t entry =
+		    source_validity ? ReadValidityEntry(source_validity, source_idx, tail) : ValidityBuffer::MAX_ENTRY;
+		dst[words] = (dst[words] & ~mask) | (entry & mask);
+	}
+
+	if (words == 0) {
+		return;
+	} else if (words == 1) {
+		// Avoid loop and memcpy overhead for a single word.
+		dst[0] = source_validity ? ReadValidityEntry(source_validity, source_offset, BITS_PER_VALUE)
+		                         : ValidityBuffer::MAX_ENTRY;
+	} else if (IsAligned(source_offset) && source_validity) {
+		memcpy(dst, source_validity + source_offset / BITS_PER_VALUE, words * sizeof(validity_t));
+	} else {
+		// A constant source shift helps the compiler vectorize the loop.
+		for (idx_t i = 0; i < words; i++) {
+			const idx_t source_idx = source_offset + i * BITS_PER_VALUE;
+			dst[i] = source_validity ? ReadValidityEntry(source_validity, source_idx, BITS_PER_VALUE)
+			                         : ValidityBuffer::MAX_ENTRY;
+		}
 	}
 }
 

@@ -97,7 +97,7 @@ void AggregateStateExporter::Export(TupleDataCollection &source, ColumnDataColle
 		return;
 	}
 	auto &layout = source.GetLayout();
-	D_ASSERT(group_chunk.GetTypes() == layout.GetTypes());
+	D_ASSERT(group_chunk.TypesMatch(layout.GetTypes()));
 	auto &aggregates = layout.GetAggregates();
 	const auto column_count = layout.ColumnCount();
 	auto state_address_data = FlatVector::GetDataMutable<data_ptr_t>(state_addresses);

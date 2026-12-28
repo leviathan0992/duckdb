@@ -549,7 +549,7 @@ DUCKDB_V2_ERROR duckdb_v2_arrow_exporter_append(duckdb_v2_arrow_exporter_handle 
 		auto &self = *Convert(exporter);
 		if (chunk && *chunk) {
 			auto &input = *Convert(*chunk);
-			if (input.GetTypes() != self.types) {
+			if (!input.TypesMatch(self.types)) {
 				throw duckdb::InvalidInputException("chunk types do not match the types the exporter was created with");
 			}
 			// The chunk is read in full before this returns -- the conversion copies into freshly allocated Arrow

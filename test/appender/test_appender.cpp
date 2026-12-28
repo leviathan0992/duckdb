@@ -546,6 +546,29 @@ TEST_CASE("Test appending to different database files", "[appender]") {
 	REQUIRE_NO_FAIL(con.Query("COMMIT TRANSACTION"));
 }
 
+TEST_CASE("AppendDataChunk checks column count and casts a different decimal scale", "[appender]") {
+	DuckDB db(nullptr);
+	Connection con(db);
+	REQUIRE_NO_FAIL(con.Query("CREATE TABLE tbl (i INTEGER, d DECIMAL(9, 2))"));
+	Appender appender(con, "tbl");
+
+	DataChunk short_chunk;
+	short_chunk.Initialize(*con.context, {LogicalType::INTEGER});
+	REQUIRE_THROWS_WITH(appender.AppendDataChunk(short_chunk), Catch::Contains("expected 2, got 1"));
+
+	DataChunk chunk;
+	chunk.Initialize(*con.context, {LogicalType::INTEGER, LogicalType::DECIMAL(9, 1)});
+	chunk.data[0].Append(Value::INTEGER(42));
+	chunk.data[1].Append(Value::DECIMAL(int32_t(123), 9, 1));
+	chunk.SetChildCardinality(1);
+	appender.AppendDataChunk(chunk);
+	appender.Close();
+
+	auto result = con.Query("SELECT i, d FROM tbl");
+	REQUIRE(CHECK_COLUMN(result, 0, {42}));
+	REQUIRE(CHECK_COLUMN(result, 1, {Value::DECIMAL(int32_t(1230), 9, 2)}));
+}
+
 TEST_CASE("Test appending with an active default column", "[appender]") {
 	duckdb::unique_ptr<QueryResult> result;
 	DuckDB db(nullptr);

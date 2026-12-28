@@ -358,11 +358,10 @@ void BaseAppender::AppendValue(const Value &value) {
 }
 
 void BaseAppender::AppendDataChunk(DataChunk &chunk_p) {
-	auto chunk_types = chunk_p.GetTypes();
 	auto &appender_types = GetActiveTypes();
 
 	// Early-out, if types match.
-	if (chunk_types == appender_types) {
+	if (chunk_p.TypesMatch(appender_types)) {
 		collection->Append(chunk_p);
 		if (ShouldFlush()) {
 			Flush();

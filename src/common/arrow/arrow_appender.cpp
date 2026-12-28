@@ -105,7 +105,7 @@ ArrowAppender::~ArrowAppender() {
 
 //! Append a data chunk to the underlying arrow array
 void ArrowAppender::Append(DataChunk &input, const idx_t from, const idx_t to, const idx_t input_size) {
-	D_ASSERT(types == input.GetTypes());
+	D_ASSERT(input.TypesMatch(types));
 	D_ASSERT(to >= from);
 	for (idx_t i = 0; i < input.ColumnCount(); i++) {
 		root_data[i]->AppendChild(input.data[i], from, to, input_size);

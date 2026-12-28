@@ -24,6 +24,8 @@
 #include "duckdb/common/enums/debug_verification_mode.hpp"
 #include "duckdb/main/config.hpp"
 
+#include <algorithm>
+
 namespace duckdb {
 
 DataChunk::DataChunk() {
@@ -314,6 +316,16 @@ vector<LogicalType> DataChunk::GetTypes() const {
 		types.push_back(data[i].GetType());
 	}
 	return types;
+}
+
+bool DataChunk::TypesMatch(const vector<LogicalType> &types) const {
+	return std::equal(data.begin(), data.end(), types.begin(), types.end(),
+	                  [](const Vector &column, const LogicalType &type) { return column.GetType() == type; });
+}
+
+bool DataChunk::TypesMatch(const DataChunk &other) const {
+	return std::equal(data.begin(), data.end(), other.data.begin(), other.data.end(),
+	                  [](const Vector &lhs, const Vector &rhs) { return lhs.GetType() == rhs.GetType(); });
 }
 
 string DataChunk::ToString() const {

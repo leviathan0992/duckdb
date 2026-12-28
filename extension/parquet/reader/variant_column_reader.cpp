@@ -138,11 +138,7 @@ static LogicalType GetIntermediateGroupType(optional_ptr<ColumnReader> typed_val
 
 void VariantColumnReader::PrepareChunk(DataChunk &chunk, idx_t &capacity, const vector<LogicalType> &types,
                                        idx_t count) {
-	bool needs_init = chunk.ColumnCount() != types.size() || count > capacity;
-	for (idx_t i = 0; !needs_init && i < types.size(); i++) {
-		needs_init = chunk.data[i].GetType() != types[i];
-	}
-	if (needs_init) {
+	if (count > capacity || !chunk.TypesMatch(types)) {
 		chunk.Destroy();
 		chunk.Initialize(context, types, count);
 		capacity = count;

@@ -1034,4 +1034,27 @@ TEST_CASE("ColumnDataCollection selection appends with large list children", "[c
 	}
 }
 
+TEST_CASE("DataChunk compares ordered logical types", "[data_chunk]") {
+	const vector<LogicalType> types = {LogicalType::INTEGER, LogicalType::DECIMAL(9, 2),
+	                                   LogicalType::LIST(LogicalType::VARCHAR)};
+	DataChunk chunk;
+	chunk.InitializeEmpty(types);
+
+	auto check = [&](const vector<LogicalType> &expected, bool matches) {
+		DataChunk other;
+		other.InitializeEmpty(expected);
+		REQUIRE(chunk.TypesMatch(expected) == matches);
+		REQUIRE(chunk.TypesMatch(other) == matches);
+		REQUIRE(other.TypesMatch(chunk) == matches);
+	};
+
+	check(types, true);
+	check({}, false);
+	check({types[0], types[1]}, false);
+	check({types[0], types[1], types[2], LogicalType::INTEGER}, false);
+	check({types[1], types[0], types[2]}, false);
+	check({types[0], LogicalType::DECIMAL(9, 3), types[2]}, false);
+	check({types[0], types[1], LogicalType::LIST(LogicalType::INTEGER)}, false);
+}
+
 } // namespace duckdb

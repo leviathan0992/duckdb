@@ -365,7 +365,7 @@ void ReservoirSample::WeightedMerge(ReservoirSample &other_sample) {
 
 	D_ASSERT(other_sample.GetPriorityQueueSize() + GetPriorityQueueSize() <= FIXED_SAMPLE_SIZE);
 	D_ASSERT(other_sample.GetPriorityQueueSize() + GetPriorityQueueSize() == num_samples_to_keep);
-	D_ASSERT(other_sample.reservoir_chunk->chunk.GetTypes() == reservoir_chunk->chunk.GetTypes());
+	D_ASSERT(other_sample.reservoir_chunk->chunk.TypesMatch(reservoir_chunk->chunk));
 
 	// Prepare a selection vector to copy data from the other sample chunk to this sample chunk
 	SelectionVector sel_other(other_sample.GetPriorityQueueSize());
@@ -532,7 +532,7 @@ void ReservoirSample::EvictOverBudgetSamples() {
 		NormalizeWeights();
 	}
 
-	D_ASSERT(reservoir_chunk->chunk.GetTypes() == new_reservoir_chunk->chunk.GetTypes());
+	D_ASSERT(reservoir_chunk->chunk.TypesMatch(new_reservoir_chunk->chunk));
 
 	UpdateSampleAppend(new_reservoir_chunk->chunk, reservoir_chunk->chunk, new_sel, num_samples_to_keep);
 	// set the cardinality
@@ -699,7 +699,7 @@ void ReservoirSample::UpdateSampleAppend(DataChunk &this_, DataChunk &other, Sel
 	if (other.size() == 0) {
 		return;
 	}
-	D_ASSERT(this_.GetTypes() == other.GetTypes());
+	D_ASSERT(this_.TypesMatch(other));
 	auto types = reservoir_chunk->chunk.GetTypes();
 
 	for (idx_t i = 0; i < reservoir_chunk->chunk.ColumnCount(); i++) {

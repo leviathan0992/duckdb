@@ -998,7 +998,7 @@ ARTSearchResult ART::SearchCloseRange(const ARTKey &lower_bound, const ARTKey &u
 }
 
 ARTSearchResult ART::ScanBatch(DataChunk &input, RowIdVectorOutput &row_ids) const {
-	D_ASSERT(input.GetTypes() == logical_types);
+	D_ASSERT(input.TypesMatch(logical_types));
 	if (input.size() == 0) {
 		return ARTSearchResult::COMPLETED;
 	}

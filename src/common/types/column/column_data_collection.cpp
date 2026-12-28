@@ -1828,7 +1828,7 @@ void ColumnDataCollection::AppendRows(ColumnDataAppendState &state, const vector
 
 void ColumnDataCollection::Append(ColumnDataAppendState &state, DataChunk &input) {
 #ifdef D_ASSERT_IS_ENABLED
-	D_ASSERT(types == input.GetTypes());
+	D_ASSERT(input.TypesMatch(types));
 #endif
 	for (idx_t vector_idx = 0; vector_idx < types.size(); vector_idx++) {
 		if (IsComplexType(input.data[vector_idx].GetType())) {
@@ -1944,7 +1944,7 @@ void ColumnDataCollection::InitializeScan(ColumnDataParallelScanState &state, ve
 
 bool ColumnDataCollection::Scan(ColumnDataParallelScanState &state, ColumnDataLocalScanState &lstate,
                                 DataChunk &result) const {
-	D_ASSERT(result.GetTypes() == types);
+	D_ASSERT(result.TypesMatch(types));
 	result.Reset();
 
 	idx_t chunk_index;
@@ -2255,7 +2255,7 @@ idx_t ColumnDataCollection::ChunkCount() const {
 }
 
 void ColumnDataCollection::FetchChunk(idx_t chunk_idx, DataChunk &result) const {
-	D_ASSERT(result.GetTypes() == types);
+	D_ASSERT(result.TypesMatch(types));
 	D_ASSERT(chunk_idx < ChunkCount());
 	for (auto &segment : segments) {
 		if (chunk_idx >= segment->ChunkCount()) {

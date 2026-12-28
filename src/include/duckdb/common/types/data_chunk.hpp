@@ -166,6 +166,10 @@ public:
 	//! Returns a list of types of the vectors of this data chunk
 	DUCKDB_API vector<LogicalType> GetTypes() const;
 
+	//! Returns whether the column types match exactly
+	DUCKDB_API bool TypesMatch(const vector<LogicalType> &types) const;
+	DUCKDB_API bool TypesMatch(const DataChunk &other) const;
+
 	//! Converts this DataChunk to a printable string representation
 	DUCKDB_API string ToString() const;
 	DUCKDB_API void Print() const;

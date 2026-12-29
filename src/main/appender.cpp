@@ -10,6 +10,7 @@
 #include "duckdb/common/operator/string_cast.hpp"
 #include "duckdb/common/string_util.hpp"
 #include "duckdb/common/types/column/column_data_collection.hpp"
+#include "duckdb/function/cast/cast_function_set.hpp"
 #include "duckdb/main/client_context.hpp"
 #include "duckdb/main/connection.hpp"
 #include "duckdb/main/database.hpp"
@@ -376,21 +377,31 @@ void BaseAppender::AppendDataChunk(DataChunk &chunk_p) {
 		                            appender_types.size(), count);
 	}
 
+	// Only initialize vector caches for columns that require casting.
+	vector<bool> cast_mask(count);
+	for (idx_t i = 0; i < count; i++) {
+		cast_mask[i] = chunk_p.data[i].GetType() != appender_types[i];
+	}
+
 	// We try to cast the chunk.
 	auto size = chunk_p.size();
 	DataChunk cast_chunk;
 	// Chunks converted from Arrow can hold more than STANDARD_VECTOR_SIZE rows
-	cast_chunk.Initialize(allocator, appender_types, MaxValue<idx_t>(size, STANDARD_VECTOR_SIZE));
+	cast_chunk.Initialize(allocator, appender_types, cast_mask, MaxValue<idx_t>(size, STANDARD_VECTOR_SIZE));
 	cast_chunk.SetChildCardinality(size);
+	CastFunctionSet cast_functions;
+	auto cast_input = GetCastFunctionInput::Default();
 
 	for (idx_t i = 0; i < count; i++) {
-		if (chunk_p.data[i].GetType() == appender_types[i]) {
+		if (!cast_mask[i]) {
+			// Reuse the source vector to avoid copying data into the cast chunk.
 			cast_chunk.data[i].Reference(chunk_p.data[i]);
 			continue;
 		}
 
 		string error_msg;
-		auto success = VectorOperations::DefaultTryCast(chunk_p.data[i], cast_chunk.data[i], size, &error_msg);
+		auto success = VectorOperations::TryCast(cast_functions, cast_input, chunk_p.data[i], cast_chunk.data[i], size,
+		                                         &error_msg);
 		if (!success) {
 			throw InvalidInputException("type mismatch in AppendDataChunk, expected %s, got %s for column %d",
 			                            appender_types[i].ToString(), chunk_p.data[i].GetType().ToString(), i);

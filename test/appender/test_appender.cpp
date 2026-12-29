@@ -573,6 +573,40 @@ TEST_CASE("Test appending with an active default column", "[appender]") {
 	REQUIRE(CHECK_COLUMN(result, 3, {true, true}));
 }
 
+TEST_CASE("AppendDataChunk casts alternating columns and preserves matching columns", "[appender]") {
+	DuckDB db(nullptr);
+	Connection con(db);
+	REQUIRE_NO_FAIL(con.Query("CREATE TABLE tbl (i INTEGER, d DOUBLE, s VARCHAR, b BIGINT, items INTEGER[])"));
+	Appender appender(con, "tbl");
+
+	DataChunk chunk;
+	chunk.Initialize(*con.context, {LogicalType::INTEGER, LogicalType::FLOAT, LogicalType::VARCHAR,
+	                                LogicalType::INTEGER, LogicalType::LIST(LogicalType::INTEGER)});
+	chunk.data[0].Append(Value::INTEGER(1));
+	chunk.data[0].Append(Value::INTEGER(2));
+	chunk.data[1].Append(Value::FLOAT(1.5f));
+	chunk.data[1].Append(Value(LogicalType::FLOAT));
+	chunk.data[2].Append(Value(LogicalType::VARCHAR));
+	chunk.data[2].Append(Value("a non-inlined string"));
+	chunk.data[3].Append(Value::INTEGER(-42));
+	chunk.data[3].Append(Value::INTEGER(99));
+	const auto items = Value::LIST(LogicalType::INTEGER, {Value::INTEGER(7), Value(LogicalType::INTEGER)});
+	const auto empty_items = Value::LIST(LogicalType::INTEGER, {});
+	chunk.data[4].Append(items);
+	chunk.data[4].Append(empty_items);
+	chunk.SetChildCardinality(2);
+	appender.AppendDataChunk(chunk);
+	chunk.Destroy();
+	appender.Close();
+
+	auto result = con.Query("SELECT i, d, s, b, items FROM tbl ORDER BY i");
+	REQUIRE(CHECK_COLUMN(result, 0, {1, 2}));
+	REQUIRE(CHECK_COLUMN(result, 1, {Value::DOUBLE(1.5), Value()}));
+	REQUIRE(CHECK_COLUMN(result, 2, {Value(), Value("a non-inlined string")}));
+	REQUIRE(CHECK_COLUMN(result, 3, {Value::BIGINT(-42), Value::BIGINT(99)}));
+	REQUIRE(CHECK_COLUMN(result, 4, {items, empty_items}));
+}
+
 TEST_CASE("Test appending with two active normal columns", "[appender]") {
 #if STANDARD_VECTOR_SIZE != 2048
 	return;

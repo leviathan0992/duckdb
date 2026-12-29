@@ -473,6 +473,11 @@ int32_t Date::EpochDays(date_t date) {
 	return date.days;
 }
 
+int32_t Date::EpochMonths(date_t date) {
+	const auto civil = CivilFromDays(date.days);
+	return (civil.year - EPOCH_YEAR) * Interval::MONTHS_PER_YEAR + civil.month - 1;
+}
+
 date_t Date::EpochToDate(int64_t epoch) {
 	return date_t(UnsafeNumericCast<int32_t>(epoch / Interval::SECS_PER_DAY));
 }

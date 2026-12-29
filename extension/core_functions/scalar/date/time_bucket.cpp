@@ -94,12 +94,6 @@ struct TimeBucket {
 		}
 	}
 
-	template <typename T>
-	static inline int32_t EpochMonths(T ts) {
-		date_t ts_date = Cast::template Operation<T, date_t>(ts);
-		return (Date::ExtractYear(ts_date) - 1970) * 12 + Date::ExtractMonth(ts_date) - 1;
-	}
-
 	static inline timestamp_t WidthConvertibleToMicrosCommon(int64_t bucket_width_micros, int64_t ts_micros,
 	                                                         int64_t origin_micros) {
 		return BucketMicros(bucket_width_micros, ts_micros, origin_micros % bucket_width_micros);
@@ -127,6 +121,7 @@ struct TimeBucket {
 	                             int64_t origin_micros = DEFAULT_ORIGIN_MICROS) {
 		const int64_t width_micros = Interval::GetMicro(bucket_width);
 		const int64_t origin_remainder = origin_micros % width_micros;
+
 		UnaryExecutor::Execute<timestamp_t, timestamp_t>(input, result, [=](timestamp_t ts) {
 			return ts.IsFinite() ? BucketMicros(width_micros, ts.value, origin_remainder) : ts;
 		});
@@ -186,7 +181,7 @@ struct TimeBucket {
 			if (!Value::IsFinite(ts)) {
 				return Cast::template Operation<TB, TR>(ts);
 			}
-			int32_t ts_months = EpochMonths(ToBucketDate(ts));
+			int32_t ts_months = Date::EpochMonths(ToBucketDate(ts));
 			return FromBucketDate<TR>(
 			    WidthConvertibleToMonthsCommon(bucket_width.months, ts_months, DEFAULT_ORIGIN_MONTHS));
 		}
@@ -227,7 +222,8 @@ struct TimeBucket {
 			if (!Value::IsFinite(ts)) {
 				return Cast::template Operation<TB, TR>(ts);
 			}
-			int32_t ts_months = EpochMonths(Interval::Add(ToBucketTimestamp(ts), Interval::Invert(offset)));
+			const timestamp_t shifted = Interval::Add(ToBucketTimestamp(ts), Interval::Invert(offset));
+			int32_t ts_months = Date::EpochMonths(ToBucketDate(shifted));
 			return FromBucketTimestamp<TR>(Interval::Add(ToBucketTimestamp(WidthConvertibleToMonthsCommon(
 			                                                 bucket_width.months, ts_months, DEFAULT_ORIGIN_MONTHS)),
 			                                             offset));
@@ -271,8 +267,8 @@ struct TimeBucket {
 			if (!Value::IsFinite(ts)) {
 				return Cast::template Operation<TB, TR>(ts);
 			}
-			int32_t ts_months = EpochMonths(ToBucketDate(ts));
-			int32_t origin_months = EpochMonths(ToBucketDate(origin));
+			int32_t ts_months = Date::EpochMonths(ToBucketDate(ts));
+			int32_t origin_months = Date::EpochMonths(ToBucketDate(origin));
 			return FromBucketDate<TR>(WidthConvertibleToMonthsCommon(bucket_width.months, ts_months, origin_months));
 		}
 	};

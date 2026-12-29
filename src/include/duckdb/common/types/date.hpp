@@ -123,6 +123,8 @@ public:
 	DUCKDB_API static int32_t EpochDays(date_t date);
 	//! Convert the epoch number of days to a date_t
 	DUCKDB_API static date_t EpochDaysToDate(int32_t epoch);
+	//! Extract the number of months since January 1970
+	DUCKDB_API static int32_t EpochMonths(date_t date);
 
 	//! Extract year of a date entry
 	DUCKDB_API static int32_t ExtractYear(date_t date);
